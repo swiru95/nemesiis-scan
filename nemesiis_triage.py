@@ -28,8 +28,17 @@ It sends only benign, well-formed requests:
                                probe, which makes the probe inconclusive
                                ("unknown") instead of "yes".
 
-So up to four requests per target. No traversal, no overlong URL, no payload.
---passive sends only request 1.
+So up to four requests per target, plus up to five redirect hops on request 1.
+No traversal, no overlong URL, no payload.
+--passive sends only request 1 (and its redirect hops). --no-follow turns the
+redirect following off.
+
+Redirects of `GET /` (301/302/303/307/308 with a Location) are followed only
+while the host name stays the same (case-insensitive; scheme, port and path may
+change), at most 5 hops. Headers are taken over all hops, so a Framework header
+on the redirect response counts. If the chain ends on another scheme or port of
+the same host, the probes go there. A redirect to another host name is never
+followed; it is recorded as `redirect_other_host`.
 
 Cookieless probe when `/` is a redirect: the probe counts as "yes" if
 `/(S(<token>))/` returns the same status and the same Location as `/` (a
@@ -76,7 +85,7 @@ import socket
 import ssl
 import sys
 from datetime import datetime, timezone
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 UA = "nemesiis-triage/1.0 (defensive inventory)"
 BODY_CAP = 8192
@@ -194,6 +203,71 @@ def request(scheme: str, host: str, port: int, path: str, timeout: float,
 
 
 REDIRECTS = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 5
+
+
+def follow_root(scheme, host, port, root, timeout, verify_tls, follow=True) -> dict:
+    """Follow same-host redirects of GET / (at most MAX_REDIRECTS hops).
+
+    `root` is the answer to GET / on (scheme, port). A redirect is followed only
+    when its Location resolves to the same host name (case-insensitive); the
+    scheme, port and path may change. A cross-host redirect is not followed and
+    its host name is returned as redirect_other_host. Returns a dict with:
+
+      scheme, port        -- origin the .aspx and cookieless probes use
+      baseline            -- GET / answer on that origin (the cookieless baseline)
+      headers             -- union over all hops, first non-empty value wins
+      redirected_to       -- final URL when a redirect was followed, else None
+      redirect_other_host -- Location host of a cross-host redirect, else None
+      redirect_other_url  -- full Location URL of that redirect, else None
+    """
+    out = {"scheme": scheme, "port": port, "baseline": root,
+           "headers": dict(root["headers"]),
+           "redirected_to": None, "redirect_other_host": None,
+           "redirect_other_url": None}
+    if not follow:
+        return out
+
+    bare = host.strip("[]").lower()
+    hops = [(scheme, port, "/", root)]  # (scheme, port, path, response)
+    for _ in range(MAX_REDIRECTS):
+        csch, cport, cpath, cur = hops[-1]
+        loc = cur["headers"].get("location")
+        if cur["status"] not in REDIRECTS or not loc:
+            break
+        cur_url = f"{csch}://{host_header(csch, host, cport)}{cpath}"
+        try:
+            target = urlsplit(urljoin(cur_url, loc.strip()))
+            nport = target.port or (443 if target.scheme == "https" else 80)
+        except ValueError:
+            break
+        if target.scheme not in ("http", "https") or not target.hostname:
+            break
+        if target.hostname.lower() != bare:
+            out["redirect_other_host"] = target.hostname
+            out["redirect_other_url"] = target.geturl()
+            break
+        npath = (target.path or "/") + (f"?{target.query}" if target.query else "")
+        try:
+            nresp = request(target.scheme, host, nport, npath, timeout, verify_tls)
+        except Exception:
+            break  # a failed hop is not a followed redirect
+        hops.append((target.scheme, nport, npath, nresp))
+
+    fsch, fport, fpath, _ = hops[-1]
+    if len(hops) > 1:
+        out["redirected_to"] = f"{fsch}://{host_header(fsch, host, fport)}{fpath}"
+    # The cookieless baseline is the GET / answer on the final origin; if the
+    # chain never requested / there, it stays the original answer.
+    out["baseline"] = next((h[3] for h in reversed(hops)
+                            if h[:2] == (fsch, fport) and h[2] == "/"), root)
+    merged = {}
+    for h in hops:
+        for k, v in h[3]["headers"].items():
+            if v and not merged.get(k):
+                merged[k] = v
+    out.update(scheme=fsch, port=fport, headers=merged)
+    return out
 
 
 def probe_aspx(scheme, host, port, timeout, verify_tls):
@@ -345,7 +419,8 @@ def classify(info: dict) -> tuple[str, str]:
     )
 
 
-def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
+def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool,
+             follow: bool = True) -> dict:
     now = datetime.now(timezone.utc).isoformat()
     result = {
         "target": raw, "scheme": None, "host": None, "port": None,
@@ -353,7 +428,9 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
         "aspnet_version": None, "powered_by": None, "mvc_version": None,
         "root_status": None, "cookieless_rewrite": "unknown",
         "cookieless_probe_status": None, "cookieless_control_status": None,
-        "cookieless_note": "", "aspx_probe_status": None, "error": None, "timestamp": now,
+        "cookieless_note": "", "aspx_probe_status": None,
+        "redirected_to": None, "redirect_other_host": None, "redirect_other_url": None,
+        "redirected_from": None, "error": None, "timestamp": now,
     }
 
     try:
@@ -393,16 +470,24 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
         return result
 
     result["root_status"] = root["status"]
-    result["server"] = root["headers"].get("server")
-    result["aspnet_version"] = root["headers"].get("x-aspnet-version")
-    result["powered_by"] = root["headers"].get("x-powered-by")
-    result["mvc_version"] = root["headers"].get("x-aspnetmvc-version")
+    fol = follow_root(result["scheme"], host, result["port"], root, timeout,
+                      verify_tls, follow=follow)
+    result["redirected_to"] = fol["redirected_to"]
+    result["redirect_other_host"] = fol["redirect_other_host"]
+    result["redirect_other_url"] = fol["redirect_other_url"]
+    hdrs = fol["headers"]
+    result["server"] = hdrs.get("server")
+    result["aspnet_version"] = hdrs.get("x-aspnet-version")
+    result["powered_by"] = hdrs.get("x-powered-by")
+    result["mvc_version"] = hdrs.get("x-aspnetmvc-version")
 
-    info = {"headers": root["headers"], "server": result["server"]}
+    info = {"headers": hdrs, "server": result["server"]}
 
     if not passive:
+        # Probes go to the origin the redirect chain ended on (same as the start
+        # unless the chain changed scheme or port).
         astatus, aspx_hdrs = probe_aspx(
-            result["scheme"], host, result["port"], timeout, verify_tls)
+            fol["scheme"], host, fol["port"], timeout, verify_tls)
         result["aspx_probe_status"] = astatus
         if aspx_hdrs:
             info["aspx_headers"] = aspx_hdrs
@@ -411,7 +496,7 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
             result["mvc_version"] = result["mvc_version"] or \
                 aspx_hdrs.get("x-aspnetmvc-version")
         state, pst, cst, note = probe_cookieless(
-            result["scheme"], host, result["port"], timeout, verify_tls, root)
+            fol["scheme"], host, fol["port"], timeout, verify_tls, fol["baseline"])
         result["cookieless_rewrite"] = state
         result["cookieless_probe_status"] = pst
         result["cookieless_control_status"] = cst
@@ -419,7 +504,27 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
         info["cookieless"] = state
 
     result["verdict"], result["detail"] = classify(info)
+    if result["redirect_other_host"]:
+        result["detail"] += (f" / redirects to {result['redirect_other_host']}; "
+                             "triage that host separately")
     return result
+
+
+def confirm_other_hosts(pairs) -> bool:
+    """Ask once whether to triage redirect targets on other hosts.
+
+    pairs: [(source target, redirect URL)]. Only "y" / "yes" (any case) is yes;
+    EOF or Ctrl-C is no.
+    """
+    print(f"\n{len(pairs)} redirect target(s) on other host names were not followed:")
+    for src, url in pairs:
+        print(f"  {src} -> {url}")
+    try:
+        ans = input(f"Triage these {len(pairs)} redirect target(s) as well? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return ans.strip().lower() in ("y", "yes")
 
 
 def main(argv=None) -> int:
@@ -428,8 +533,12 @@ def main(argv=None) -> int:
     ap.add_argument("targets", nargs="*", help="URL or host[:port]")
     ap.add_argument("-f", "--file", help="file of targets, one per line (# comments ok)")
     ap.add_argument("--passive", action="store_true",
-                    help="only GET / -- skip the .aspx probe, the cookieless probe "
-                         "and its control request")
+                    help="only GET / (and its same-host redirect hops) -- skip the "
+                         ".aspx probe, the cookieless probe and its control request")
+    ap.add_argument("--no-follow", action="store_true",
+                    help="do not follow redirects of GET /")
+    ap.add_argument("--follow-other-host", action="store_true",
+                    help="triage redirect targets on other host names without asking")
     ap.add_argument("--timeout", type=float, default=8.0)
     ap.add_argument("--threads", type=int, default=16)
     ap.add_argument("--verify-tls", action="store_true")
@@ -464,28 +573,59 @@ def main(argv=None) -> int:
     print("Run only against systems you are authorised to test.")
     print(f"Targets: {len(targets)}\n")
 
-    results = []
-    with futures.ThreadPoolExecutor(max_workers=max(1, args.threads)) as pool:
-        jobs = {pool.submit(scan_one, t, args.timeout, args.verify_tls,
-                            args.passive): t for t in targets}
-        for job in futures.as_completed(jobs):
-            try:
-                res = job.result()
-            except Exception as exc:  # never let one target kill the run
-                res = {"target": jobs[job], "verdict": V_UNREACHABLE,
-                       "detail": f"internal error: {exc}", "error": str(exc),
-                       "timestamp": datetime.now(timezone.utc).isoformat()}
-            results.append(res)
-            v = res["verdict"]
-            tag = f"{COLOUR.get(v, '')}{v:<22}{RESET}" if tty else f"{v:<22}"
-            srv = res.get("server") or "-"
-            print(f"  {tag} {res['target']:<32} {srv:<24} {res.get('detail','')}")
-            if res.get("cookieless_rewrite") == "yes":
-                print(f"  {'':<22} {'':<32} {'':<24} "
-                      "note: cookieless URL rewriting active (attack-surface precondition)")
-            elif res.get("cookieless_note"):
-                print(f"  {'':<22} {'':<32} {'':<24} "
-                      f"note: cookieless probe unknown -- {res['cookieless_note']}")
+    def scan_batch(items, sources=None):
+        sources = sources or {}
+        out = []
+        with futures.ThreadPoolExecutor(max_workers=max(1, args.threads)) as pool:
+            jobs = {pool.submit(scan_one, t, args.timeout, args.verify_tls,
+                                args.passive, follow=not args.no_follow): t
+                    for t in items}
+            for job in futures.as_completed(jobs):
+                try:
+                    res = job.result()
+                except Exception as exc:  # never let one target kill the run
+                    res = {"target": jobs[job], "verdict": V_UNREACHABLE,
+                           "detail": f"internal error: {exc}", "error": str(exc),
+                           "timestamp": datetime.now(timezone.utc).isoformat()}
+                res["redirected_from"] = sources.get(res["target"])
+                out.append(res)
+                v = res["verdict"]
+                tag = f"{COLOUR.get(v, '')}{v:<22}{RESET}" if tty else f"{v:<22}"
+                srv = res.get("server") or "-"
+                print(f"  {tag} {res['target']:<32} {srv:<24} {res.get('detail','')}")
+                if res.get("cookieless_rewrite") == "yes":
+                    print(f"  {'':<22} {'':<32} {'':<24} "
+                          "note: cookieless URL rewriting active (attack-surface precondition)")
+                elif res.get("cookieless_note"):
+                    print(f"  {'':<22} {'':<32} {'':<24} "
+                          f"note: cookieless probe unknown -- {res['cookieless_note']}")
+        return out
+
+    results = scan_batch(targets)
+
+    # Redirects to other host names: ask once (or follow with --follow-other-host).
+    # Only hosts that were not scanned themselves; the added targets are triaged
+    # one level only, so their own cross-host redirects are recorded, not asked about.
+    scanned = {(r.get("host") or "").strip("[]").lower() for r in results}
+    pairs, seen = [], set()
+    for r in results:
+        url = r.get("redirect_other_url")
+        if not url or url in seen:
+            continue
+        if (r.get("redirect_other_host") or "").lower() in scanned:
+            continue
+        seen.add(url)
+        pairs.append((r["target"], url))
+    if pairs:
+        if args.follow_other_host:
+            go = True
+        elif not args.no_follow and sys.stdin is not None and sys.stdin.isatty():
+            go = confirm_other_hosts(pairs)
+        else:
+            go = False
+        if go:
+            sources = {url: src for src, url in pairs}
+            results += scan_batch([url for _, url in pairs], sources)
 
     order = {V_IN_SCOPE: 0, V_UNCONFIRMED: 1, V_NON_IIS: 2, V_UNREACHABLE: 3}
     results.sort(key=lambda r: (order.get(r["verdict"], 9), r["target"]))
@@ -513,7 +653,8 @@ def main(argv=None) -> int:
     if args.csv_out:
         cols = ["timestamp", "target", "scheme", "host", "port", "verdict", "detail",
                 "server", "aspnet_version", "powered_by", "mvc_version",
-                "root_status", "aspx_probe_status", "cookieless_rewrite", "cookieless_probe_status",
+                "root_status", "redirected_to", "redirect_other_host", "redirect_other_url",
+                "redirected_from", "aspx_probe_status", "cookieless_rewrite", "cookieless_probe_status",
                 "cookieless_control_status", "cookieless_note", "error"]
         with open(args.csv_out, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")

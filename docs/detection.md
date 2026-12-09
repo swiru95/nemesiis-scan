@@ -7,15 +7,25 @@
 ```
 python3 nemesiis_verify.py <host[:port]|url> [--marker TOKEN]
                            [--winsxs-component NAME ...] [--winsxs-version VER ...]
-                           [--timeout 30]
-                           [--verify-tls] [--dry-run]
+                           [--timeout 30] [--verify-tls] [--dry-run]
+                           [--no-follow] [--follow-other-host]
 ```
 
 `--winsxs-version` takes a component version such as `4.0.15806.0`; the script
 derives the x86 and amd64 directory names from it (the hash at the end of the
-name is computed from the name, version, key token and architecture). Built-in
-versions: `4.0.15920.100` (the writeup's example) and `4.0.15806.0` (Windows
-Server 2022). Versions for other Windows builds are not in the list yet.
+name is computed from the name, version, key token and architecture). The built-in
+list has 27 versions (Windows Server 2016 to 2025, Windows 10 and 11, the
+.NET 4.6.2 to 4.8.1 offline installers, the Windows 8 / Server 2012 family, and
+the .NET 2.0/3.5 copy of the same component). Each entry in the script is
+marked `lab` (this script returned `VULNERABLE` there) or `public` (taken from
+public checkers for this CVE, not run here). A host where nothing matches gets
+up to 54 requests.
+
+**Redirects.** If `GET /` redirects within the same host (`http` to `https`,
+`/` to `/login`), the redirect is followed and the test runs against where it
+ended up. If it redirects to another host, the script asks before sending the
+test there; without a terminal the answer is no. `--follow-other-host` answers
+yes without asking, `--no-follow` turns following off.
 
 **What it does.** For systems you own only. One plain `GET /` before and after,
 as a health check. In between, one verification request per WinSxS component

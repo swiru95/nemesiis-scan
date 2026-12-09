@@ -23,6 +23,12 @@ What it sends:
      comes back. Without --winsxs-component the built-in list is used.
   3. GET /                       health check; a changed answer is reported
 
+  If GET / redirects within the same host (http -> https, / -> /login) the
+  redirect is followed and the test runs against where it ended up. For a
+  redirect to another host the script asks first ("Send the exploit test
+  to <host> instead?"); without a terminal the answer is no, and
+  --follow-other-host answers yes. --no-follow turns following off.
+
 Verdicts and exit codes:
 
   VULNERABLE     1   The response carries X-Marker with this run's token:
@@ -66,7 +72,7 @@ import re
 import ssl
 import sys
 import uuid
-from urllib.parse import quote, urlsplit
+from urllib.parse import urljoin, urlsplit
 
 UA = "nemesiis-verify/1.0 (authorised exploit verification)"
 
@@ -335,6 +341,43 @@ def http_get(scheme: str, host: str, port: int, path: str,
             pass
 
 
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
+
+
+def redirect_target(scheme: str, host: str, port: int, path: str,
+                    location: str):
+    """Resolve a Location header against the current URL.
+
+    Returns (scheme, host, port, path, same_host), or None when the Location
+    is not an http(s) URL. same_host is False when the redirect leaves the
+    host name the operator gave; the caller must ask before going there.
+    """
+    base = f"{scheme}://{host_header(scheme, host, port)}{path}"
+    parts = urlsplit(urljoin(base, location))
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    same = parts.hostname.lower() == host.strip("[]").lower()
+    new_host = host if same else (
+        f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname)
+    new_port = parts.port or (443 if parts.scheme == "https" else 80)
+    new_path = parts.path or "/"
+    if parts.query:
+        new_path += "?" + parts.query
+    return parts.scheme, new_host, new_port, new_path, same
+
+
+def confirm(question: str) -> bool:
+    """Ask on the terminal; anything but y/yes, or no terminal, means no."""
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(question).strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+
+
 # Answers that mean something in front of ASP.NET took the request: a redirect
 # (http -> https, login), an auth or WAF block, rate limiting, a dead backend.
 BLOCKED_STATUSES = frozenset({301, 302, 303, 307, 308, 401, 403, 405, 406,
@@ -400,6 +443,13 @@ def main(argv=None) -> int:
                          "compiles a page, which takes a few seconds)")
     ap.add_argument("--verify-tls", action="store_true",
                     help="verify TLS certificates (default: skip verification)")
+    ap.add_argument("--no-follow", action="store_true",
+                    help="do not follow a same-host redirect of GET / "
+                         "(http -> https, / -> /login) before testing")
+    ap.add_argument("--follow-other-host", action="store_true",
+                    help="follow a redirect of GET / to another host name "
+                         "without asking (default: ask on the terminal; "
+                         "without a terminal it is not followed)")
     ap.add_argument("--dry-run", action="store_true",
                     help="print the requests without sending anything")
     args = ap.parse_args(argv)
@@ -467,15 +517,46 @@ def main(argv=None) -> int:
     def get(path):
         return http_get(scheme, host, port, path, args.timeout, args.verify_tls)
 
-    # Baseline: is anything answering at all, and what does "healthy" look like?
+    # Baseline: is anything answering at all, and what does "healthy" look
+    # like? A redirect that stays on this host (http -> https, / -> /login)
+    # is followed, and the test then runs against where it ended up.
+    health_path = "/"
     try:
-        before = get("/")
+        for _hop in range(MAX_REDIRECTS + 1):
+            before = get(health_path)
+            location = before["headers"].get("location", "")
+            if (before["status"] not in REDIRECT_STATUSES or not location
+                    or args.no_follow):
+                break
+            target = redirect_target(scheme, host, port, health_path, location)
+            if target is None:
+                break
+            new_url = f"{target[0]}://{target[1]}:{target[2]}{target[3]}"
+            if target[:4] == (scheme, host, port, health_path):
+                break
+            if not target[4]:
+                print(f"GET {health_path} : HTTP {before['status']} -> "
+                      f"ANOTHER HOST: {new_url}")
+                if not (args.follow_other_host or confirm(
+                        f"Send the exploit test to {target[1]} instead? "
+                        f"Only if that host is yours. [y/N] ")):
+                    print("Not followed. To test that host, answer y, pass "
+                          "--follow-other-host, or run this script against it.")
+                    break
+                print(f"Following to {target[1]} (confirmed by the operator).")
+            else:
+                print(f"GET {health_path} : HTTP {before['status']} -> "
+                      f"{new_url} (followed)")
+            scheme, host, port, health_path = target[:4]
     except Exception as exc:
         print(_c(COLOUR_YELLOW,
-                 f"\nERROR -- GET / failed: {type(exc).__name__}: {exc}"))
+                 f"\nERROR -- GET {health_path} failed: "
+                 f"{type(exc).__name__}: {exc}"))
         return EXIT_ERROR
     server = before["headers"].get("server", "-")
-    print(f"GET /  : HTTP {before['status']}  (Server: {server})")
+    print(f"GET {health_path} : HTTP {before['status']}  (Server: {server})")
+    if health_path != "/":
+        print(f"Testing the site root of {scheme}://{host}:{port}")
     print()
 
     attempts = []
@@ -500,14 +581,15 @@ def main(argv=None) -> int:
     # The chain itself does not disturb the worker process. Check anyway: a
     # dead site after the test is something the operator has to know about.
     try:
-        after = get("/")
+        after = get(health_path)
         if after["status"] != before["status"]:
             print(_c(COLOUR_YELLOW,
-                     f"\nWARNING: GET / answered HTTP {before['status']} before "
-                     f"the test and HTTP {after['status']} after it."))
+                     f"\nWARNING: GET {health_path} answered HTTP "
+                     f"{before['status']} before the test and HTTP "
+                     f"{after['status']} after it."))
     except Exception as exc:
         print(_c(COLOUR_YELLOW,
-                 f"\nWARNING: GET / worked before the test and fails now "
+                 f"\nWARNING: GET {health_path} worked before the test and fails now "
                  f"({type(exc).__name__}: {exc}). Check the application pool."))
 
     verdict = classify(attempts)
