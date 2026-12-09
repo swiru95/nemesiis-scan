@@ -6,13 +6,33 @@ Decide which assets are in scope for the CVE at all.
 
 ```
 python3 nemesiis_triage.py <host[:port]|url> ... [-f targets.txt]
-                           [--passive] [--timeout 8] [--threads 16]
+                           [--passive] [--no-follow] [--follow-other-host]
+                           [--timeout 8] [--threads 16]
                            [--verify-tls] [--json out.json] [--csv out.csv]
 ```
 
 Sends only benign GETs: `GET /`, one `GET /(S(<random>))/` and one control
 `GET /<random hex>/` per host. No traversal sequences, no overlong URLs, no
 payloads. `--passive` sends only `GET /` (no cookieless probe, no control).
+
+Redirects of `GET /` (301, 302, 303, 307, 308 with a `Location`) are followed
+while the host name stays the same (a different scheme, port or path is fine),
+at most 5 hops. The verdict headers are taken over all hops, so a
+`Server: Microsoft-IIS` on the redirect response counts. If the chain ends on
+another scheme or port of the same host, the probes go to that origin. A
+redirect to another host name is not followed: it is recorded in
+`redirect_other_host` / `redirect_other_url`, and the detail text says
+"triage that host separately". After all targets are scanned, the tool lists
+the distinct other-host redirect targets (source -> URL) and asks once,
+`Triage these N redirect target(s) as well? [y/N]`, only when run from a
+terminal. `y` or `yes` triages them (one level: their own cross-host redirects
+are only recorded); anything else, EOF or Ctrl-C does not. `--follow-other-host`
+triages them without asking; without a terminal nothing is followed unless
+that flag is given. `--no-follow` turns all redirect following off. Results
+of added targets carry `redirected_from` (the original target). Fields:
+`redirected_to` (final same-host URL, else null), `redirect_other_host` and
+`redirect_other_url` (cross-host redirect, else null), `redirected_from`
+(null for ordinary targets).
 
 Looks at `Server`, `X-AspNet-Version` / `X-AspNetMvc-Version`,
 `X-Powered-By`, and whether the ASP.NET cookieless-session filter rewrites
@@ -159,7 +179,8 @@ Server 2016 needs two updates when both 3.5 and 4.8 are enabled.
 - The Framework is identified only from headers on `/`, which a static
   default document does not carry. One more benign `GET /<random>.aspx`
   would show `X-AspNet-Version` or the ASP.NET 404 page.
-- A site whose `/` redirects (to a login page, say) always gets
-  `cookieless_rewrite: unknown`.
+- A `/` that redirects to another host name (for example a login host) is
+  not followed. The cookieless result then describes only the redirecting
+  host, and the other host needs its own triage (or `--follow-other-host`).
 
 The test lab is described in [lab/README.md](../lab/README.md).

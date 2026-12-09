@@ -266,6 +266,13 @@ def follow_root(scheme, host, port, root, timeout, verify_tls, follow=True) -> d
         for k, v in h[3]["headers"].items():
             if v and not merged.get(k):
                 merged[k] = v
+    # Server: an IIS banner on any hop decides (the redirect itself is often the
+    # only answer that carries it); otherwise the page the chain ended on.
+    servers = [h[3]["headers"].get("server") for h in hops]
+    servers = [v for v in servers if v]
+    iis = [v for v in servers if "microsoft-iis" in v.lower()]
+    if servers:
+        merged["server"] = iis[0] if iis else servers[-1]
     out.update(scheme=fsch, port=fport, headers=merged)
     return out
 
@@ -516,9 +523,6 @@ def confirm_other_hosts(pairs) -> bool:
     pairs: [(source target, redirect URL)]. Only "y" / "yes" (any case) is yes;
     EOF or Ctrl-C is no.
     """
-    print(f"\n{len(pairs)} redirect target(s) on other host names were not followed:")
-    for src, url in pairs:
-        print(f"  {src} -> {url}")
     try:
         ans = input(f"Triage these {len(pairs)} redirect target(s) as well? [y/N] ")
     except (EOFError, KeyboardInterrupt):
@@ -593,6 +597,14 @@ def main(argv=None) -> int:
                 tag = f"{COLOUR.get(v, '')}{v:<22}{RESET}" if tty else f"{v:<22}"
                 srv = res.get("server") or "-"
                 print(f"  {tag} {res['target']:<32} {srv:<24} {res.get('detail','')}")
+                if res.get("redirected_to"):
+                    print(f"  {'':<22} {'':<32} {'':<24} "
+                          f"note: / answered HTTP {res.get('root_status')} -> "
+                          f"{res['redirected_to']} (followed, same host)")
+                if res.get("redirect_other_url"):
+                    print(f"  {'':<22} {'':<32} {'':<24} "
+                          f"note: / redirects to another host, not followed: "
+                          f"{res['redirect_other_url']}")
                 if res.get("cookieless_rewrite") == "yes":
                     print(f"  {'':<22} {'':<32} {'':<24} "
                           "note: cookieless URL rewriting active (attack-surface precondition)")
@@ -617,12 +629,17 @@ def main(argv=None) -> int:
         seen.add(url)
         pairs.append((r["target"], url))
     if pairs:
+        print(f"\n{len(pairs)} redirect target(s) on other host names were not followed:")
+        for src, url in pairs:
+            print(f"  {src} -> {url}")
         if args.follow_other_host:
             go = True
         elif not args.no_follow and sys.stdin is not None and sys.stdin.isatty():
             go = confirm_other_hosts(pairs)
         else:
             go = False
+            print("Not asking (no terminal or --no-follow). Add them as targets, "
+                  "or pass --follow-other-host.")
         if go:
             sources = {url: src for src, url in pairs}
             results += scan_batch([url for _, url in pairs], sources)

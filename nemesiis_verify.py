@@ -570,12 +570,19 @@ def main(argv=None) -> int:
             shown = f"HTTP {res['status']}"
             if attempt["marker"]:
                 shown += f"  X-Marker: {attempt['marker']}"
+            if res["status"] in REDIRECT_STATUSES and res["headers"].get("location"):
+                shown += f"  Location: {res['headers']['location'][:120]}"
         except Exception as exc:
             attempt["error"] = f"{type(exc).__name__}: {exc}"
             shown = attempt["error"]
         attempts.append(attempt)
         print(f"  {comp}\n    -> {shown}")
         if attempt["marker"]:
+            break
+        if (len(attempts) == 1 and before["status"] in REDIRECT_STATUSES
+                and attempt["status"] in REDIRECT_STATUSES):
+            print("  GET / and the first test request were both redirected; "
+                  "not sending the remaining ones.")
             break
 
     # The chain itself does not disturb the worker process. Check anyway: a
