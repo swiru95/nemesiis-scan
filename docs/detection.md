@@ -57,7 +57,7 @@ answered 404; the Server 2022 x86 name answered 200 with the marker, verdict
 `VULNERABLE`; the amd64 name works too. With the `...` Request Filtering rule,
 every attempt is 404 and the verdict is `NOT_CONFIRMED`. With the cookieless
 filter removed, the attempts answer 400. `w3wp.exe` kept the same PID through
-about 40 runs. Raw output: [`examples/lab-2026-12-09/verify-output.txt`](../examples/lab-2026-12-09/verify-output.txt).
+about 40 runs. Raw output: [`examples/verify-output.txt`](../examples/verify-output.txt).
 
 ## Was it already hit? -- `nemesiis_logscan.py`
 
@@ -131,8 +131,13 @@ Found in code review on 2026-12-09. Not fixed yet. Until they are, read the tool
 
 `nemesiis_verify.py`
 
-- Not yet run against a patched host, so the answer of a patched host
-  (expected 400 or 404) is unconfirmed.
+- Run against patched hosts on 2026-12-09 (Windows Server 2016, 2019 and
+  2025 images that already contained the fix, `Get-NemesIISHostState.ps1`
+  reported `PATCHED`): every attempt answered `400` and the verdict was
+  `NOT_CONFIRMED`, with the component names of those hosts in the list. A
+  `400` is therefore the expected answer of a patched host, but also of a
+  host with legacy path handling off, so it is not proof of a patch by
+  itself.
 - Built-in component names cover only the writeup's example and Windows
   Server 2022.
 - Tests the site root only, not an application in a sub-path.

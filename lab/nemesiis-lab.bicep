@@ -20,7 +20,7 @@ param vmSize string = 'Standard_D2s_v4'
 @description('Windows Server image SKU.')
 param imageSku string = '2022-datacenter-g2'
 
-@description('Pinned image build. Predates the December 2026 fix (date part 261025 < 261208).')
+@description('Pinned image build. 20348.5773.261025 has no December 2026 fix (System.Web.dll 4.8.4805.0). Check each new image with Get-NemesIISHostState.ps1; the date part alone does not prove it.')
 param imageVersion string = '20348.5773.261025'
 
 

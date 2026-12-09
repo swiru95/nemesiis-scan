@@ -1,0 +1,21 @@
+[
+  {
+    "target": "http://198.51.100.20",
+    "scheme": "http",
+    "host": "198.51.100.20",
+    "port": 80,
+    "verdict": "IN_SCOPE",
+    "detail": "IIS identified; ASP.NET Framework to be confirmed on host (Framework headers absent or stripped; X-Powered-By: ASP.NET is added by IIS itself, not Framework evidence)",
+    "server": "Microsoft-IIS/10.0",
+    "aspnet_version": null,
+    "powered_by": "ASP.NET",
+    "mvc_version": null,
+    "root_status": 200,
+    "cookieless_rewrite": "yes",
+    "cookieless_probe_status": 200,
+    "cookieless_control_status": 404,
+    "cookieless_note": "",
+    "error": null,
+    "timestamp": "2026-12-09T11:41:43.283759+00:00"
+  }
+]

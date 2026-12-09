@@ -50,11 +50,11 @@ Only `nemesiis_verify.py` sends the real exploit request. Use it on systems you 
 - `nemesiis_triage.py`, `Get-NemesIISHostState.ps1`, `nemesiis_verify.py`, `nemesiis_logscan.py`: the four tools.
 - `docs/`: the three phase docs.
 - `lab/`: throwaway vulnerable Azure VM used for testing. See [lab/README.md](lab/README.md).
-- `examples/lab-2026-12-09/`: raw output from the lab run.
+- `examples/`: raw output from the lab runs, with a step-by-step README.
 - `tests/`: test files.
 
 ## Limitations
 
-- `nemesiis_verify.py` has not been run against a patched host yet. See [detection.md](docs/detection.md#limitations).
+- `nemesiis_verify.py` answers `400` (`NOT_CONFIRMED`) on a patched host, which is not proof of a patch by itself. See [detection.md](docs/detection.md#limitations).
 - Built-in component names cover only the writeup's example and Windows Server 2022. See [detection.md](docs/detection.md#limitations).
 - `Get-NemesIISHostState.ps1` does not check .NET 3.5. See [preparation.md](docs/preparation.md#limitations).
