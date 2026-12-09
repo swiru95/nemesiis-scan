@@ -6,9 +6,16 @@
 
 ```
 python3 nemesiis_verify.py <host[:port]|url> [--marker TOKEN]
-                           [--winsxs-component NAME ...] [--timeout 30]
+                           [--winsxs-component NAME ...] [--winsxs-version VER ...]
+                           [--timeout 30]
                            [--verify-tls] [--dry-run]
 ```
+
+`--winsxs-version` takes a component version such as `4.0.15806.0`; the script
+derives the x86 and amd64 directory names from it (the hash at the end of the
+name is computed from the name, version, key token and architecture). Built-in
+versions: `4.0.15920.100` (the writeup's example) and `4.0.15806.0` (Windows
+Server 2022). Versions for other Windows builds are not in the list yet.
 
 **What it does.** For systems you own only. One plain `GET /` before and after,
 as a health check. In between, one verification request per WinSxS component
