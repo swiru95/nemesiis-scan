@@ -9,20 +9,41 @@ on the host?"
 It sends only benign, well-formed requests:
 
   1. GET /                  -- read Server / X-AspNet-Version / X-Powered-By
-  2. GET /(S(<hex>))/       -- does the ASP.NET cookieless-session filter
+  2. GET /<16 hex>.aspx     -- a random nonexistent .aspx page. ASP.NET
+                               Framework answers it (usually 404) and adds
+                               X-AspNet-Version, which a static default
+                               document on `/` does not carry. If the header
+                               (or X-AspNetMvc-Version) is there, the Framework
+                               counts as identified exactly as if it had been
+                               on `/`; the verdict text says it came from the
+                               .aspx probe. The status is recorded as
+                               `aspx_probe_status`. A failed request here
+                               changes nothing.
+  3. GET /(S(<hex>))/       -- does the ASP.NET cookieless-session filter
                                (aspnet_filter.dll) rewrite the URL? Its
                                presence is one of the writeup's preconditions.
-  3. GET /<hex>/            -- control: a random nonexistent path of similar
+  4. GET /<hex>/            -- control: a random nonexistent path of similar
                                shape without the cookieless syntax. A
                                catch-all site answers it exactly like the
                                probe, which makes the probe inconclusive
                                ("unknown") instead of "yes".
 
-No traversal, no overlong URL, no payload. --passive sends only request 1.
+So up to four requests per target. No traversal, no overlong URL, no payload.
+--passive sends only request 1.
+
+Cookieless probe when `/` is a redirect: the probe counts as "yes" if
+`/(S(<token>))/` returns the same status and the same Location as `/` (a
+`(S(<token>))` segment inside the Location is ignored) and the control `/<hex>/`
+does NOT return that same status and Location (and does not merely echo its
+own path into Location). Anything else stays "unknown".
+
 Without an explicit scheme, a bare port 80 is tried as http then https; any
 other bare port as https then http; no port as https:443 then http:80.
 
 Verdicts: IN_SCOPE, IN_SCOPE_UNCONFIRMED, NON_IIS_BANNER, UNREACHABLE.
+`Server: Microsoft-HTTPAPI/2.0` means HTTP.sys (Windows) answered itself, which
+is typical when the site is bound to a host name and the scan used an IP. That
+is IN_SCOPE_UNCONFIRMED (never NON_IIS_BANNER): rescan by host name.
 NON_IIS_BANNER means the front end says it is not IIS; an IIS origin behind a
 reverse proxy cannot be excluded from outside, so confirm from inventory. It
 does not set exit code 1 but is counted separately in the summary, as is
@@ -175,9 +196,32 @@ def request(scheme: str, host: str, port: int, path: str, timeout: float,
 REDIRECTS = (301, 302, 303, 307, 308)
 
 
+def probe_aspx(scheme, host, port, timeout, verify_tls):
+    """GET /<16 hex>.aspx: does ASP.NET Framework answer with its version headers?
+
+    Returns (status, {header: value}) with only the headers in ASPNET_FW_HEADERS
+    that were present. A failed request gives (None, {}) and must not change
+    the verdict.
+    """
+    try:
+        r = request(scheme, host, port, f"/{secrets.token_hex(8)}.aspx",
+                    timeout, verify_tls)
+    except Exception:
+        return None, {}
+    found = {h: r["headers"][h] for h in ASPNET_FW_HEADERS if r["headers"].get(h)}
+    return r["status"], found
+
+
 def _same_as_root(r: dict, root: dict) -> bool:
     return (r["status"] == root["status"] and r["body_hash"] == root["body_hash"]
             and root["body_len"] > 0)
+
+
+def _norm_location(value, token: str) -> str:
+    """Location without a `(S(<token>))` segment, percent-decoded."""
+    loc = unquote(value or "")
+    return re.sub(r"\(S\(" + re.escape(token) + r"\)\)/?", "", loc,
+                  flags=re.IGNORECASE)
 
 
 def probe_cookieless(scheme, host, port, timeout, verify_tls, root: dict):
@@ -213,6 +257,19 @@ def probe_cookieless(scheme, host, port, timeout, verify_tls, root: dict):
                 return "unknown", r["status"], c["status"], \
                     "Location echoes any path; inconclusive"
             return "yes", r["status"], c["status"], ""
+        # Redirecting root: the filter strips the segment, so the probe gets the
+        # same redirect as `/`, while a random path does not.
+        if root["status"] in REDIRECTS and r["status"] == root["status"]:
+            rloc = _norm_location(root["headers"].get("location"), token)
+            if rloc and _norm_location(r["headers"].get("location"), token) == rloc:
+                if c["status"] == root["status"] and \
+                        _norm_location(c["headers"].get("location"), token) == rloc:
+                    return "unknown", r["status"], c["status"], \
+                        "catch-all redirect: a random path redirects like /; inconclusive"
+                if ctoken in cloc:
+                    return "unknown", r["status"], c["status"], \
+                        "Location echoes any path; inconclusive"
+                return "yes", r["status"], c["status"], ""
         return "unknown", r["status"], c["status"], ""
 
     if _same_as_root(r, root):
@@ -228,7 +285,12 @@ def probe_cookieless(scheme, host, port, timeout, verify_tls, root: dict):
 def classify(info: dict) -> tuple[str, str]:
     server = (info.get("server") or "").lower()
     headers = info.get("headers", {})
-    fw_hdrs = [h for h in ASPNET_FW_HEADERS if headers.get(h)]
+    root_fw = [h for h in ASPNET_FW_HEADERS if headers.get(h)]
+    # Headers seen only on the .aspx probe count the same, but say where from.
+    aspx_hdrs = info.get("aspx_headers") or {}
+    aspx_fw = [h for h in ASPNET_FW_HEADERS if aspx_hdrs.get(h) and h not in root_fw]
+    fw_hdrs = root_fw + aspx_fw
+    fw_desc = ", ".join(root_fw + [f"{h} on the .aspx probe" for h in aspx_fw])
     powered = (headers.get("x-powered-by") or "").lower()
 
     is_iis = "microsoft-iis" in server
@@ -241,7 +303,7 @@ def classify(info: dict) -> tuple[str, str]:
     if is_iis and is_aspnet_fx:
         return V_IN_SCOPE, (
             "IIS + ASP.NET Framework identified by headers "
-            f"({', '.join(fw_hdrs)}) -- verify patch state on host"
+            f"({fw_desc}) -- verify patch state on host"
         )
     if is_iis:
         return V_IN_SCOPE, (
@@ -252,7 +314,7 @@ def classify(info: dict) -> tuple[str, str]:
         )
     if is_aspnet_fx:
         return V_IN_SCOPE, (
-            "ASP.NET Framework headers present behind a proxy/LB -- "
+            f"ASP.NET Framework headers present ({fw_desc}) behind a proxy/LB -- "
             "find the origin IIS host and verify there"
         )
     if powered_aspnet:
@@ -264,6 +326,12 @@ def classify(info: dict) -> tuple[str, str]:
         return V_IN_SCOPE, (
             "cookieless-session URL rewriting observed (aspnet_filter.dll) "
             "despite no ASP.NET headers -- verify on host"
+        )
+    if "microsoft-httpapi" in server:
+        return V_UNCONFIRMED, (
+            "HTTP.sys (Windows) answered itself (Server: Microsoft-HTTPAPI/2.0); "
+            "the site is probably bound to another host name -- rescan the "
+            "target by host name instead of by IP"
         )
     if any(h in server for h in NOT_IIS_HINTS):
         return V_NON_IIS, (
@@ -285,7 +353,7 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
         "aspnet_version": None, "powered_by": None, "mvc_version": None,
         "root_status": None, "cookieless_rewrite": "unknown",
         "cookieless_probe_status": None, "cookieless_control_status": None,
-        "cookieless_note": "", "error": None, "timestamp": now,
+        "cookieless_note": "", "aspx_probe_status": None, "error": None, "timestamp": now,
     }
 
     try:
@@ -333,6 +401,15 @@ def scan_one(raw: str, timeout: float, verify_tls: bool, passive: bool) -> dict:
     info = {"headers": root["headers"], "server": result["server"]}
 
     if not passive:
+        astatus, aspx_hdrs = probe_aspx(
+            result["scheme"], host, result["port"], timeout, verify_tls)
+        result["aspx_probe_status"] = astatus
+        if aspx_hdrs:
+            info["aspx_headers"] = aspx_hdrs
+            result["aspnet_version"] = result["aspnet_version"] or \
+                aspx_hdrs.get("x-aspnet-version")
+            result["mvc_version"] = result["mvc_version"] or \
+                aspx_hdrs.get("x-aspnetmvc-version")
         state, pst, cst, note = probe_cookieless(
             result["scheme"], host, result["port"], timeout, verify_tls, root)
         result["cookieless_rewrite"] = state
@@ -351,7 +428,8 @@ def main(argv=None) -> int:
     ap.add_argument("targets", nargs="*", help="URL or host[:port]")
     ap.add_argument("-f", "--file", help="file of targets, one per line (# comments ok)")
     ap.add_argument("--passive", action="store_true",
-                    help="only GET / -- skip the cookieless probe and its control request")
+                    help="only GET / -- skip the .aspx probe, the cookieless probe "
+                         "and its control request")
     ap.add_argument("--timeout", type=float, default=8.0)
     ap.add_argument("--threads", type=int, default=16)
     ap.add_argument("--verify-tls", action="store_true")
@@ -381,8 +459,8 @@ def main(argv=None) -> int:
     if args.passive:
         print("Benign requests only (--passive): GET / . No exploitation.")
     else:
-        print("Benign requests only: GET /, one cookieless-session URL /(S(<hex>))/, "
-              "and a control GET /<hex>/. No exploitation.")
+        print("Benign requests only: GET /, GET /<hex>.aspx, one cookieless-session "
+              "URL /(S(<hex>))/, and a control GET /<hex>/. No exploitation.")
     print("Run only against systems you are authorised to test.")
     print(f"Targets: {len(targets)}\n")
 
@@ -435,7 +513,7 @@ def main(argv=None) -> int:
     if args.csv_out:
         cols = ["timestamp", "target", "scheme", "host", "port", "verdict", "detail",
                 "server", "aspnet_version", "powered_by", "mvc_version",
-                "root_status", "cookieless_rewrite", "cookieless_probe_status",
+                "root_status", "aspx_probe_status", "cookieless_rewrite", "cookieless_probe_status",
                 "cookieless_control_status", "cookieless_note", "error"]
         with open(args.csv_out, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")

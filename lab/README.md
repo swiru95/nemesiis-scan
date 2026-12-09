@@ -50,6 +50,8 @@ python3 nemesiis_verify.py "http://$IP" --dry-run
 python3 nemesiis_verify.py "http://$IP"
 ```
 
+With no arguments, `nemesiis_verify.py` tries its built-in component names; the expected result on this lab is `VULNERABLE` (exit code 1).
+
 `Get-NemesIISHostState.ps1` runs on the VM via run-command:
 
 ```sh
