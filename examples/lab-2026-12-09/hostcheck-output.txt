@@ -1,0 +1,40 @@
+# RUN 1: .\Get-NemesIISHostState.ps1  (no -FixedSystemWebVersion)
+=== nemesiis-lab ===
+OS                     : Microsoft Windows Server 2022 Datacenter (10.0.20348.0)
+IIS                    : 10.0
+ASP.NET 4 installed    : True
+Pending reboot         : True
+WinSxS exploit page    : False
+WinSxS webadmin comps  : amd64_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_a7c19c2403ed1c0f, x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_ef6ed2fb18694515
+Legacy path handling   : 1 application/config(s) flagged (httpRuntime targetFramework < 4.6.2, unset, or switch on)
+  C:\inetpub\wwwroot  [targetFramework: -]  no web.config at the application root -- defaults to legacy behaviour
+maxUrlLength > 260     : 0 override(s)
+System.Web.dll:
+  C:\Windows\Microsoft.NET\Framework\v4.0.30319\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx  -> NO_FIXED_VERSION_FOR_BRANCH
+  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx  -> NO_FIXED_VERSION_FOR_BRANCH
+  C:\Windows\Microsoft.NET\assembly\GAC_32\System.Web\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx  -> NO_FIXED_VERSION_FOR_BRANCH
+  C:\Windows\Microsoft.NET\assembly\GAC_64\System.Web\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx  -> NO_FIXED_VERSION_FOR_BRANCH
+Verdict                : NEEDS_MANUAL_REVIEW
+  note: A reboot is pending: an installed update may not be active until the host is restarted.
+  note: Legacy-path flags are conservative: an unset httpRuntime targetFramework may be inherited from a parent site/application web.config or machine-level config, which this script does not merge.
+  note: No fixed version supplied; compare SystemWebFiles.Version with the Microsoft advisory for CVE-2026-142748.
+
+# RUN 2: .\Get-NemesIISHostState.ps1 -FixedSystemWebVersion 4.8.4813.0
+=== nemesiis-lab ===
+OS                     : Microsoft Windows Server 2022 Datacenter (10.0.20348.0)
+IIS                    : 10.0
+ASP.NET 4 installed    : True
+Pending reboot         : True
+WinSxS exploit page    : False
+WinSxS webadmin comps  : amd64_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_a7c19c2403ed1c0f, x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_ef6ed2fb18694515
+Legacy path handling   : 1 application/config(s) flagged (httpRuntime targetFramework < 4.6.2, unset, or switch on)
+  C:\inetpub\wwwroot  [targetFramework: -]  no web.config at the application root -- defaults to legacy behaviour
+maxUrlLength > 260     : 0 override(s)
+System.Web.dll:
+  C:\Windows\Microsoft.NET\Framework\v4.0.30319\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx (fixed: 4.8.4813.0)  -> UNPATCHED
+  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx (fixed: 4.8.4813.0)  -> UNPATCHED
+  C:\Windows\Microsoft.NET\assembly\GAC_32\System.Web\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx (fixed: 4.8.4813.0)  -> UNPATCHED
+  C:\Windows\Microsoft.NET\assembly\GAC_64\System.Web\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Web.dll  [4.8.4805.0]  branch 4.8.4xxx (fixed: 4.8.4813.0)  -> UNPATCHED
+Verdict                : UNPATCHED
+  note: A reboot is pending: an installed update may not be active until the host is restarted.
+  note: Legacy-path flags are conservative: an unset httpRuntime targetFramework may be inherited from a parent site/application web.config or machine-level config, which this script does not merge.

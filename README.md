@@ -450,6 +450,22 @@ site whose own `web.config` has `<clear />` in these collections does not
 inherit the server-wide entries. No restart is needed; IIS picks the change
 up for new requests.
 
+**This does not stop Gadget B.** On the lab host, neither
+`denyQueryStringSequences` `\..` nor an added `denyUrlSequences` `\..` blocked
+the stale-pointer backslash traversal — it stayed `404.0`, not blocked. By the
+time Request Filtering inspects the request, `aspnet_filter.dll` has already
+rewritten the cookieless URL and the stale query pointer has moved the `\..`
+out of the field each sequence rule looks at (it lands in `cs-uri-stem` as a
+literal `?\..\..`, which Request Filtering treats as neither a URL sequence it
+re-scans nor a query-string sequence). So Request Filtering here covers only
+Gadget A and the full RCE chain (both answer `404.5`). For **Gadget B** — the
+source-disclosure primitive, and one leg of the chain — and for the worker
+crash, Request Filtering is not enough: use WAF rules **S3** (`\..` in the
+query) and **S6** (cookieless segment) from [What to match](#what-to-match),
+where the backslash is still in the query at the edge, or patch and restart.
+The [worked example](examples/lab-2026-12-09/README.md) section 7 has the
+before/after status of each request on a live host.
+
 ## Runbook
 
 0. Patch and restart; put the [WAF and IIS rules](#mitigation-waf-and-iis-rules)

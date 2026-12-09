@@ -1,0 +1,41 @@
+NemesIIS log scan -- 2 file(s)
+
+  [LIKELY ] 2026-12-09 11:47:00 127.0.0.1 GET /(X(A))/:\ufffd,1)?#If+P=0+Then?End+Sub?Shared+Sub+New?Dim+r=HttpContext.Current.Response?r.Headers(\ufffdX-Marker\ufffd)=\ufffdlocal-0001-aaaa-bbbb-ccccccccccc... status=- reason=Connection_Abandoned_By_ReqQueue signals=triple_dot_traversal,backslash_dotdot,winsxs_reference,cookieless_segment
+  [LIKELY ] 2026-12-09 11:47:06 127.0.0.1 GET /(X(A))/x/.../.../.../.../.../.../.../.../Windows/WinSxS/x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_ef6ed2fb18694515/default.aspx/?\..\..\..\.... status=- reason=Connection_Abandoned_By_ReqQueue signals=triple_dot_traversal,backslash_dotdot,winsxs_reference,cookieless_segment
+  [LIKELY ] 2026-12-09 11:43:27 203.0.113.10 GET /x/.../iisstart.htm status=404 signals=triple_dot_traversal
+  [LIKELY ] 2026-12-09 11:43:27 203.0.113.10 GET /a\u201d,1)\u2028b status=404 signals=curly_quote_right,line_sep_u2028
+  [LIKELY ] 2026-12-09 11:43:27 203.0.113.10 GET /Windows/WinSxS/x/default.aspx status=404 signals=winsxs_reference
+  [LIKELY ] 2026-12-09 11:43:27 203.0.113.10 GET /x/.../Windows/WinSxS/x/default.aspx status=404 signals=triple_dot_traversal,winsxs_reference
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201caaaaaaaa-bbbb-... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201caaaaaaaa-bbbb-... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub/x status=400 signals=curly_quote_right,line_sep_u2028
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /x/.../.../.../.../.../.../.../.../Windows/WinSxS/x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15806.0_none_ef6ed2fb18694515/default.aspx/x status=400 signals=triple_dot_traversal,winsxs_reference
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /x/?\..\..\..\..\..\..\..?x++<leaked-process-memory-removed>?... status=400 signals=triple_dot_traversal,backslash_dotdot
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201caaaaaaaa-bbbb-... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,winsxs_reference,overlong_path(332)
+  [LIKELY ] 2026-12-09 11:44:57 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201caaaaaaaa-bbbb-... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,backslash_dotdot
+  [LIKELY ] 2026-12-09 11:48:58 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201cf4024890-a739-... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,backslash_dotdot,winsxs_reference,overlong_path(353)
+  [LIKELY ] 2026-12-09 11:49:51 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201cdiag-0001\u201... status=400 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,backslash_dotdot,winsxs_reference,overlong_path(326)
+  [LIKELY ] 2026-12-09 11:50:16 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201cc87f91ea-5347-... status=500 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,backslash_dotdot,winsxs_reference,overlong_path(374)
+  [LIKELY ] 2026-12-09 11:52:12 203.0.113.10 GET /x/.../iisstart.htm status=404 signals=triple_dot_traversal
+  [LIKELY ] 2026-12-09 11:52:12 203.0.113.10 GET /x/..../iisstart.htm status=404 signals=triple_dot_traversal
+  [LIKELY ] 2026-12-09 11:52:12 203.0.113.10 GET /x/.../iisstart.htm status=404 signals=triple_dot_traversal
+  [LIKELY ] 2026-12-09 11:52:12 203.0.113.10 GET /:\u201d,1)\u2028#If+P=0+Then\u2028End+Sub\u2028Shared+Sub+New\u2028Dim+r=HttpContext.Current.Response\u2028r.Headers(\u201cX-Marker\u201d)=\u201c6189e7aa-7f89-... status=404 signals=curly_quote_left,curly_quote_right,line_sep_u2028,triple_dot_traversal,backslash_dotdot,winsxs_reference,overlong_path(374)
+  [LIKELY ] 2026-12-09 11:53:15 203.0.113.10 GET /?+?... status=500 signals=triple_dot_traversal
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /(s(abc))/iisstart.htm status=404 signals=cookieless_segment
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /(X(A))/iisstart.htm status=404 signals=cookieless_segment
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /(S(abc))/iisstart.htm status=404 signals=cookieless_segment
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /p/?\..\..?q=1 status=404 signals=backslash_dotdot
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /a\u2028b status=404 signals=line_sep_u2028
+  [suspect] 2026-12-09 11:43:27 203.0.113.10 GET /a\u201d,1)b status=404 signals=curly_quote_right
+  [suspect] 2026-12-09 11:44:57 203.0.113.10 GET /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... status=400 signals=overlong_path(789)
+  [suspect] 2026-12-09 11:52:12 203.0.113.10 GET /p/?\..\..?q=1 status=404 signals=backslash_dotdot
+  [suspect] 2026-12-09 11:52:12 203.0.113.10 GET /p/?%5c..%?c..?q=1 status=404 signals=backslash_dotdot
+  [suspect] 2026-12-09 11:53:15 203.0.113.10 GET /p/?\..\..?q=1 status=404 signals=backslash_dotdot
+  [suspect] 2026-12-09 11:53:15 203.0.113.10 GET /p/?%5c..%?c..?q=1 status=404 signals=backslash_dotdot
+
+Total matches: 32 (likely=21, suspect=11)
+HTTP status distribution: {'404': 18, '400': 10, '-': 2, '500': 2}
+
+Top source IPs:
+      30  203.0.113.10
+       2  127.0.0.1
