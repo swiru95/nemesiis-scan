@@ -3,3 +3,4 @@ __pycache__/
 *.bak-*
 *.json
 *.csv
+!examples/*.json
