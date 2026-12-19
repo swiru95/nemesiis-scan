@@ -1,8 +1,8 @@
 [
   {
-    "target": "http://198.51.100.20",
+    "target": "http://LAB-VM-IP",
     "scheme": "http",
-    "host": "198.51.100.20",
+    "host": "LAB-VM-IP",
     "port": 80,
     "verdict": "IN_SCOPE",
     "detail": "IIS identified; ASP.NET Framework to be confirmed on host (Framework headers absent or stripped; X-Powered-By: ASP.NET is added by IIS itself, not Framework evidence)",
