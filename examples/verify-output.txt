@@ -1,7 +1,7 @@
 # RUN 1: unmitigated host  (exit code 1)
 NemesIIS exploit verification -- CVE-2026-142748
 *** THIS SENDS THE ACTUAL EXPLOIT. Use only on systems you own. ***
-Target : http://198.51.100.20:80
+Target : http://LAB-VM-IP:80
 Marker : ac97d0ff-b6a0-4f7f-b094-7fad96833c22
 WinSxS : 3 component name(s) to try
 GET /  : HTTP 200  (Server: Microsoft-IIS/10.0)
@@ -18,7 +18,7 @@ Patch (December 2026 .NET Framework update) and restart the host.
 # RUN 2: denyUrlSequences '...' in place  (exit code 0)
 NemesIIS exploit verification -- CVE-2026-142748
 *** THIS SENDS THE ACTUAL EXPLOIT. Use only on systems you own. ***
-Target : http://198.51.100.20:80
+Target : http://LAB-VM-IP:80
 Marker : 9c1d764e-119a-45d7-b292-6f0713127bd2
 WinSxS : 3 component name(s) to try
 GET /  : HTTP 200  (Server: Microsoft-IIS/10.0)
@@ -39,7 +39,7 @@ the System.Web.dll version that script reports.
 # RUN 3: aspnet_filter.dll ISAPI filters removed, no Request Filtering rules  (exit code 0)
 NemesIIS exploit verification -- CVE-2026-142748
 *** THIS SENDS THE ACTUAL EXPLOIT. Use only on systems you own. ***
-Target : http://198.51.100.20:80
+Target : http://LAB-VM-IP:80
 Marker : 3679ba16-9cff-4006-90a4-6b816a5fb70f
 WinSxS : 3 component name(s) to try
 GET /  : HTTP 200  (Server: Microsoft-IIS/10.0)
